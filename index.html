@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Library Genesis PDF Store</title>
+  
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- App Header -->
+  <header class="app-header">
+    <div class="user-greeting">
+      <div class="avatar-ring" id="userAvatar">📖</div>
+      <div>
+        <h2 id="userName">Hello, Reader 👋</h2>
+        <p class="subtitle">Find & read millions of free PDF books</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Search Bar Container -->
+  <section class="search-container">
+    <div class="search-box">
+      <i class="fa-solid fa-magnifying-glass search-icon"></i>
+      <input type="text" id="searchInput" placeholder="Search title, author, or keyword..." autocomplete="off">
+      <button class="clear-btn" id="clearBtn" style="display:none;"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+  </section>
+
+  <!-- Category Filter Chips -->
+  <section class="categories-section">
+    <div class="chips-wrapper" id="categoryChips">
+      <button class="chip active" data-category="trending"><i class="fa-solid fa-fire"></i> Trending</button>
+      <button class="chip" data-category="python"><i class="fa-solid fa-code"></i> Programming</button>
+      <button class="chip" data-category="business"><i class="fa-solid fa-chart-line"></i> Business</button>
+      <button class="chip" data-category="psychology"><i class="fa-solid fa-brain"></i> Psychology</button>
+      <button class="chip" data-category="science"><i class="fa-solid fa-atom"></i> Science</button>
+      <button class="chip" data-category="fiction"><i class="fa-solid fa-book-open"></i> Fiction</button>
+    </div>
+  </section>
+
+  <!-- Main Content Grid -->
+  <main class="content-area">
+    <div class="section-title">
+      <h3 id="sectionHeader">🔥 Popular PDFs</h3>
+      <span class="badge-count" id="resultCount">0 books</span>
+    </div>
+
+    <!-- Loading Skeleton State -->
+    <div class="skeleton-grid" id="skeletonLoader">
+      <div class="skeleton-card"></div>
+      <div class="skeleton-card"></div>
+      <div class="skeleton-card"></div>
+      <div class="skeleton-card"></div>
+    </div>
+
+    <!-- Books Grid -->
+    <div class="books-grid" id="booksGrid" style="display:none;"></div>
+
+    <!-- Empty / No Results State -->
+    <div class="empty-state" id="emptyState" style="display:none;">
+      <i class="fa-solid fa-book-bookmark empty-icon"></i>
+      <h3>No PDFs Found</h3>
+      <p>Try searching for a different title, author, or category.</p>
+    </div>
+  </main>
+
+  <!-- Book Detail Modal -->
+  <div class="modal-overlay" id="bookModal">
+    <div class="modal-card">
+      <button class="modal-close" id="modalClose"><i class="fa-solid fa-xmark"></i></button>
+      
+      <div class="modal-cover-wrapper">
+        <div class="modal-cover-graphic" id="modalCover">📖</div>
+      </div>
+
+      <div class="modal-info">
+        <span class="badge-tag" id="modalBadge">PDF</span>
+        <h3 id="modalTitle">Book Title</h3>
+        <p class="modal-author" id="modalAuthor">Author Name</p>
+
+        <div class="modal-meta-row">
+          <div class="meta-item"><i class="fa-solid fa-file-lines"></i> <span id="modalFormat">PDF</span></div>
+          <div class="meta-item"><i class="fa-solid fa-hard-drive"></i> <span id="modalSize">0 MB</span></div>
+          <div class="meta-item"><i class="fa-solid fa-globe"></i> <span id="modalLang">English</span></div>
+        </div>
+
+        <button class="btn-primary-deliver" id="deliverBtn">
+          <i class="fa-paper-plane fa-solid"></i> Deliver PDF to Telegram Chat
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

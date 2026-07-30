@@ -106,7 +106,7 @@ def _cancel_active_task(user_id: int) -> bool:
     return False
 
 
-WEBAPP_URL = "https://bekmurodcooks-droid.github.io/telegram-book-bot/webapp/"
+WEBAPP_URL = "https://bekmurodcooks-droid.github.io/telegram-book-bot/"
 
 # ── Command & Menu Handlers ───────────────────────────────────────────────────
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
