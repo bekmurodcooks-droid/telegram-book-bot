@@ -160,6 +160,17 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
         return
 
+    # Handle greetings / non-book queries instantly
+    clean_q = query.lower().strip()
+    if clean_q in ("hi", "hello", "heloo", "hey", "test", "start", "yo", "hallo") or len(clean_q) < 3:
+        await update.message.reply_text(
+            "👋 *Hi\\!* Send any book title or author name to search for PDFs\\.\n\n"
+            "Example: `/search atomic habits`",
+            parse_mode=ParseMode.MARKDOWN_V2,
+            reply_markup=MAIN_MENU,
+        )
+        return
+
     user_id = update.effective_user.id
     _cancel_active_task(user_id)
 
@@ -169,9 +180,19 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         reply_markup=MAIN_MENU,
     )
 
-    books = await asyncio.get_event_loop().run_in_executor(
-        None, scraper.search_books, query, 25
-    )
+    try:
+        books = await asyncio.wait_for(
+            asyncio.get_event_loop().run_in_executor(
+                None, scraper.search_books, query, 25
+            ),
+            timeout=10.0,
+        )
+    except asyncio.TimeoutError:
+        await status_msg.edit_text(
+            f"⏱️ Search timed out for *{esc(query)}*\\. Please try again\\.",
+            parse_mode=ParseMode.MARKDOWN_V2,
+        )
+        return
 
     if not books:
         await status_msg.edit_text(

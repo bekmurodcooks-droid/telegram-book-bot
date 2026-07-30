@@ -14,7 +14,7 @@ from urllib.parse import quote_plus, urljoin
 BASE_URL   = "https://libgen.li"
 SEARCH_URL = f"{BASE_URL}/index.php?req={{query}}&res=50&fields=_all&filesuns=all"
 DEFAULT_LIMIT = 25
-TIMEOUT          = 20   # seconds for search / page requests
+TIMEOUT          = 8    # seconds for search / page requests
 DOWNLOAD_TIMEOUT = 300  # seconds for file downloads (mirror rate limit ~18KB/s)
 
 HEADERS = {
