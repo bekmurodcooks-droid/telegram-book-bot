@@ -106,6 +106,8 @@ def _cancel_active_task(user_id: int) -> bool:
     return False
 
 
+WEBAPP_URL = "https://bekmurodcooks-droid.github.io/telegram-book-bot/webapp/"
+
 # ── Command & Menu Handlers ───────────────────────────────────────────────────
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = update.effective_user.id
@@ -113,14 +115,19 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     msg = (
         "📚 *PDF Book Bot*\n\n"
-        "Send any book title or author to search for PDFs\\.\n\n"
+        "Send any book title or author to search for PDFs, or open our *Mini App* below\\!\n\n"
         "*Quick Commands:*\n"
         "• `/search <title>` — Search books\n"
         "• `/stop` — Abort active download\n"
         "• `/restart` — Reset session"
     )
+
+    open_app_kbd = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 Open PDF Book Store App", web_app=WebAppInfo(url=WEBAPP_URL))]
+    ])
+
     await update.message.reply_text(
-        msg, parse_mode=ParseMode.MARKDOWN_V2, reply_markup=MAIN_MENU
+        msg, parse_mode=ParseMode.MARKDOWN_V2, reply_markup=open_app_kbd
     )
 
 
@@ -435,6 +442,39 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await cmd_search(update, context)
 
 
+# ── Web App Data Handler ──────────────────────────────────────────────────────
+async def on_web_app_data(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    raw_data = update.effective_message.web_app_data.data
+    user_id = update.effective_user.id
+    try:
+        import json
+        data = json.loads(raw_data)
+        title = data.get("title", "Selected Book")
+        ads_url = data.get("ads_url")
+
+        if not ads_url:
+            await update.message.reply_text("⚠️ Invalid book selected from Mini App.")
+            return
+
+        book = {"title": title, "ads_url": ads_url, "extension": data.get("extension", "pdf")}
+        status_msg = await update.message.reply_text(
+            f"📥 Received Mini App request for *{esc(title)}*…", parse_mode=ParseMode.MARKDOWN_V2
+        )
+
+        class QueryWrapper:
+            def __init__(self, msg):
+                self.message = msg
+            async def edit_message_text(self, text, parse_mode=None, reply_markup=None):
+                return await self.message.edit_text(text, parse_mode=parse_mode, reply_markup=reply_markup)
+
+        task = asyncio.create_task(_process_download(QueryWrapper(status_msg), context, user_id, book, "webapp"))
+        _active_user_tasks[user_id] = task
+
+    except Exception as exc:
+        logger.error("Web App Data processing error: %s", exc)
+        await update.message.reply_text("❌ Failed to process Mini App request.")
+
+
 # ── Main Entrypoint ───────────────────────────────────────────────────────────
 def main() -> None:
     threading.Thread(target=start_health_check_server, daemon=True).start()
@@ -449,9 +489,10 @@ def main() -> None:
     app.add_handler(CommandHandler("cancel", cmd_stop))
     app.add_handler(CommandHandler("restart", cmd_restart))
     app.add_handler(CallbackQueryHandler(on_callback))
+    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, on_web_app_data))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
 
-    logger.info("🤖 Clean & Concise Bot is running. Press Ctrl+C to stop.")
+    logger.info("🤖 Clean & Concise Bot with WebApp is running. Press Ctrl+C to stop.")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
