@@ -1,5 +1,5 @@
 """
-scraper.py — Library Genesis (libgen.li) PDF search & streaming download module
+scraper.py — Library Genesis (libgen.li) PDF-prioritised search & download module
 """
 
 import os
@@ -12,8 +12,8 @@ from urllib.parse import quote_plus, urljoin
 
 # ── Constants ────────────────────────────────────────────────────────────────
 BASE_URL   = "https://libgen.li"
-SEARCH_URL = f"{BASE_URL}/index.php?req={{query}}&res=25&fields=_all&filesuns=all"
-DEFAULT_LIMIT = 10
+SEARCH_URL = f"{BASE_URL}/index.php?req={{query}}&res=50&fields=_all&filesuns=all"
+DEFAULT_LIMIT = 25
 TIMEOUT          = 20   # seconds for search / page requests
 DOWNLOAD_TIMEOUT = 300  # seconds for file downloads (mirror rate limit ~18KB/s)
 
@@ -58,7 +58,8 @@ def _clean(text: str) -> str:
 # ── Public API ────────────────────────────────────────────────────────────────
 def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
     """
-    Search Library Genesis for *query* and filter exclusively for PDF files.
+    Search Library Genesis for *query*.
+    Prioritises PDF files. If no PDFs are found, falls back to other available formats.
     Returns up to *limit* dicts:
       {
         "title":        str,
@@ -66,7 +67,7 @@ def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
         "year":         str,
         "language":     str,
         "size":         str,
-        "extension":    str,      # "pdf"
+        "extension":    str,      # "pdf" | "epub" | "mobi" …
         "ads_url":      str,      # libgen.li ads.php URL
       }
     """
@@ -88,7 +89,8 @@ def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
         return []
 
     rows = table.find_all("tr")
-    results = []
+    pdf_results = []
+    other_results = []
 
     for row in rows[1:]:          # skip header row
         cells = row.find_all("td")
@@ -115,10 +117,8 @@ def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
         # ── Cell 6: Size ─────────────────────────────────────────────────
         size = _clean(cells[6].get_text()) or "?"
 
-        # ── Cell 7: Extension (PDF ONLY) ─────────────────────────────────
+        # ── Cell 7: Extension ────────────────────────────────────────────
         ext = _clean(cells[7].get_text()).lower() or "pdf"
-        if ext != "pdf":
-            continue
 
         # ── Find ads.php URL in mirrors or cell 6 / 8 ─────────────────────
         ads_url = None
@@ -137,7 +137,7 @@ def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
         if not ads_url:
             continue
 
-        results.append({
+        item = {
             "title":     title,
             "author":    author,
             "year":      year,
@@ -145,12 +145,20 @@ def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
             "size":      size,
             "extension": ext,
             "ads_url":   ads_url,
-        })
+        }
 
-        if len(results) >= limit:
-            break
+        if ext == "pdf":
+            pdf_results.append(item)
+        else:
+            other_results.append(item)
 
-    return results
+    # Return PDF results first; if fewer than limit, include fallback formats
+    final_results = pdf_results[:limit]
+    if len(final_results) < limit:
+        remaining = limit - len(final_results)
+        final_results.extend(other_results[:remaining])
+
+    return final_results
 
 
 def download_book(ads_url: str, progress_callback=None) -> tuple[str, str] | None:
