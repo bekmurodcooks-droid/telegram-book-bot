@@ -71,7 +71,11 @@ def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
         "ads_url":      str,      # libgen.li ads.php URL
       }
     """
-    url = SEARCH_URL.format(query=quote_plus(query))
+    # Sanitize query: strip special punctuation (e.g. colons, quotes) so LibGen matches clean keywords
+    clean_query = re.sub(r"[^\w\s]", " ", query)
+    clean_query = re.sub(r"\s+", " ", clean_query).strip() or query
+
+    url = SEARCH_URL.format(query=quote_plus(clean_query))
     resp = _get(url)
     if resp is None:
         return []
