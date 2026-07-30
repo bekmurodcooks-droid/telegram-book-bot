@@ -1,5 +1,5 @@
 services:
-  - type: worker
+  - type: web
     name: telegram-book-bot
     env: docker
     dockerfilePath: Dockerfile
@@ -8,3 +8,5 @@ services:
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: PORT
+        value: 8080

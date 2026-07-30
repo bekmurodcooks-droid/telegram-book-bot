@@ -23,6 +23,9 @@ from telegram.error import TelegramError
 
 import scraper
 
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
+
 # ── Setup ─────────────────────────────────────────────────────────────────────
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -39,6 +42,25 @@ TELEGRAM_MAX_BYTES = 50 * 1024 * 1024   # 50 MB Telegram bot file cap
 
 # In-memory cache: "dl:{user_id}:{index}" -> book dict
 _book_cache: dict[str, dict] = {}
+
+
+# ── Health Check Server for Free Cloud Hosting (Render/Koyeb) ────────────────
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"Bot is active")
+
+    def log_message(self, format, *args):
+        pass  # Suppress HTTP log noise
+
+
+def start_health_check_server() -> None:
+    port = int(os.getenv("PORT", 8080))
+    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    logger.info("🌐 Health-check server listening on port %d", port)
+    server.serve_forever()
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -214,6 +236,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 def main() -> None:
+    # Start background health-check server for Render/Koyeb Web Service Free Plan
+    threading.Thread(target=start_health_check_server, daemon=True).start()
+
     # Python 3.10+ no longer auto-creates an event loop — do it explicitly.
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
