@@ -1,0 +1,10 @@
+services:
+  - type: worker
+    name: telegram-book-bot
+    env: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
