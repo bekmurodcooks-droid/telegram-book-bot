@@ -151,7 +151,7 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     )
 
     books = await asyncio.get_event_loop().run_in_executor(
-        None, scraper.search_books, query, 15
+        None, scraper.search_books, query, 25
     )
 
     if not books:
@@ -204,7 +204,7 @@ async def _render_search_results(status_msg, user_id: int, page: int = 0) -> Non
     if end_idx < total:
         nav_row.append(InlineKeyboardButton("Next ▶️", callback_data=f"page:{user_id}:{page+1}"))
 
-    if len(nav_row) > 1:
+    if total_pages > 1:
         keyboard.append(nav_row)
 
     reply_markup = InlineKeyboardMarkup(keyboard)
