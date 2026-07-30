@@ -1,5 +1,5 @@
 """
-scraper.py — Library Genesis (libgen.li) search and download module
+scraper.py — Library Genesis (libgen.li) PDF search & streaming download module
 """
 
 import os
@@ -12,8 +12,8 @@ from urllib.parse import quote_plus, urljoin
 
 # ── Constants ────────────────────────────────────────────────────────────────
 BASE_URL   = "https://libgen.li"
-SEARCH_URL = f"{BASE_URL}/index.php?req={{query}}&res=10&fields=_all&filesuns=all"
-MAX_RESULTS = 5
+SEARCH_URL = f"{BASE_URL}/index.php?req={{query}}&res=25&fields=_all&filesuns=all"
+DEFAULT_LIMIT = 10
 TIMEOUT          = 20   # seconds for search / page requests
 DOWNLOAD_TIMEOUT = 300  # seconds for file downloads (mirror rate limit ~18KB/s)
 
@@ -56,20 +56,19 @@ def _clean(text: str) -> str:
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
-def search_books(query: str) -> list[dict]:
+def search_books(query: str, limit: int = DEFAULT_LIMIT) -> list[dict]:
     """
-    Search Library Genesis for *query*.
-    Returns up to MAX_RESULTS dicts:
+    Search Library Genesis for *query* and filter exclusively for PDF files.
+    Returns up to *limit* dicts:
       {
         "title":        str,
         "author":       str,
         "year":         str,
         "language":     str,
         "size":         str,
-        "extension":    str,      # "pdf" | "epub" | "mobi" …
+        "extension":    str,      # "pdf"
         "ads_url":      str,      # libgen.li ads.php URL
       }
-    Returns [] on error or no results.
     """
     url = SEARCH_URL.format(query=quote_plus(query))
     resp = _get(url)
@@ -79,7 +78,6 @@ def search_books(query: str) -> list[dict]:
     soup = BeautifulSoup(resp.text, "html.parser")
     table = soup.find("table", {"id": "tablelibgen"})
     if not table:
-        # Fallback: search for any table with data rows
         for t in soup.find_all("table"):
             if len(t.find_all("tr")) > 3:
                 table = t
@@ -117,7 +115,7 @@ def search_books(query: str) -> list[dict]:
         # ── Cell 6: Size ─────────────────────────────────────────────────
         size = _clean(cells[6].get_text()) or "?"
 
-        # ── Cell 7: Extension ─────────────────────────────────────────────
+        # ── Cell 7: Extension (PDF ONLY) ─────────────────────────────────
         ext = _clean(cells[7].get_text()).lower() or "pdf"
         if ext != "pdf":
             continue
@@ -130,7 +128,6 @@ def search_books(query: str) -> list[dict]:
                 break
 
         if not ads_url:
-            # Fallback: try finding md5 parameter
             for a in row.find_all("a", href=True):
                 match = re.search(r"md5=([a-f0-9]{32})", a["href"], re.I)
                 if match:
@@ -150,19 +147,22 @@ def search_books(query: str) -> list[dict]:
             "ads_url":   ads_url,
         })
 
-        if len(results) >= MAX_RESULTS:
+        if len(results) >= limit:
             break
 
     return results
 
 
-def download_book(ads_url: str) -> tuple[str, str] | None:
+def download_book(ads_url: str, progress_callback=None) -> tuple[str, str] | None:
     """
     1. Fetch the ads.php page to locate the actual GET link.
-    2. Stream-download the file from get.php.
+    2. Download the file from get.php while supporting progress reporting.
     Returns (temp_file_path, filename) or None on failure.
     """
     print(f"[scraper] Fetching ads page: {ads_url}", flush=True)
+    if progress_callback:
+        progress_callback(10, "Fetching download page...")
+
     ads_resp = _get(ads_url)
     if ads_resp is None:
         print(f"[scraper] Failed to load ads page: {ads_url}", flush=True)
@@ -178,23 +178,39 @@ def download_book(ads_url: str) -> tuple[str, str] | None:
     file_url = urljoin(BASE_URL, get_a["href"])
     print(f"[scraper] Found GET file URL: {file_url}", flush=True)
 
-    # Direct download with Referer header set
-    print(f"[scraper] Downloading file body...", flush=True)
-    resp = _get(file_url, timeout=DOWNLOAD_TIMEOUT, headers={"Referer": ads_url})
-    if resp is None or not resp.content:
+    if progress_callback:
+        progress_callback(30, "Connecting to mirror server...")
+
+    resp = _get(file_url, timeout=DOWNLOAD_TIMEOUT, headers={"Referer": ads_url}, stream=True)
+    if resp is None:
         print(f"[scraper] Failed to download file from: {file_url}", flush=True)
         return None
 
     filename = _extract_filename(resp, file_url)
     ext = os.path.splitext(filename)[1] or ".pdf"
-    print(f"[scraper] Extracted filename: {filename}", flush=True)
+    total_bytes = int(resp.headers.get("Content-Length", 0))
 
     try:
         tmp = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
-        tmp.write(resp.content)
+        downloaded = 0
+        last_progress_time = time.time()
+
+        for chunk in resp.iter_content(chunk_size=32768):
+            if chunk:
+                tmp.write(chunk)
+                downloaded += len(chunk)
+                now = time.time()
+                if progress_callback and (now - last_progress_time > 3.0):
+                    last_progress_time = now
+                    pct = int((downloaded / total_bytes) * 60) + 30 if total_bytes > 0 else 50
+                    progress_callback(pct, f"Downloaded {downloaded / (1024*1024):.1f} MB...")
+
         tmp.close()
-        print(f"[scraper] Finished downloading {len(resp.content)} bytes to {tmp.name}", flush=True)
+        print(f"[scraper] Finished downloading {downloaded} bytes to {tmp.name}", flush=True)
+        if progress_callback:
+            progress_callback(95, "Download complete!")
         return tmp.name, filename
+
     except OSError as exc:
         print(f"[scraper] File write error: {exc}", flush=True)
         return None
@@ -207,10 +223,8 @@ def _extract_filename(resp: requests.Response, url: str) -> str:
     match = re.search(r'filename\*?=(?:UTF-8\'\')?["\']?([^"\';\n]+)', cd, re.I)
     if match:
         filename = match.group(1).strip().strip("\"'")
-        # Clean up URL encoded or weird filename strings if any
         return filename.split("/")[-1]
 
-    # Fallback: use last segment of URL or default
     path = url.split("?")[0].rstrip("/")
     name = path.split("/")[-1]
     return name if name and "." in name else "book.pdf"
